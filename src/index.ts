@@ -132,7 +132,7 @@ export const PLAN_REMINDER = `<system-reminder>
 
 Prohibit any file/system modifications; only allow read/inspection. And since the user currently does not require execution, you must not make any edits or changes.
 
-Not having exited plan mode means the plan is not confirmed: output the plan only; do not ask, suggest or persuade the user to exit plan mode, and do not ask whether to start executing.
+Not having exited plan mode means the plan is not confirmed
 
 ---
 
@@ -145,5 +145,5 @@ This constraint is absolutely prioritized, with zero exceptions.
 export const NORMAL_MODE_REMINDER = `<system-reminder>
 # Exited Plan Mode
 
-You have exited plan mode. You can now make edits, run tools, and take actions.
+You have exited plan mode. You can now make edits, run tools, and take actions. Ask first for anything else.
 </system-reminder>`
