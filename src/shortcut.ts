@@ -20,6 +20,9 @@ export const SHORTCUT_ENV_VAR = 'PI_PLAN_SHORTCUT'
 /** 未配置时使用的键位，保持与旧版本一致。 */
 const DEFAULT_SHORTCUT: KeyId = 'tab'
 
+/** 未配置时标记默认显示。 */
+const DEFAULT_BADGE = true
+
 /** 与 Pi 相同的目录解析规则：`PI_CODING_AGENT_DIR` 优先，否则 `~/.pi/agent`。 */
 export function resolveAgentDir(env: NodeJS.ProcessEnv = process.env): string {
   const override = env.PI_CODING_AGENT_DIR?.trim()
@@ -47,11 +50,44 @@ export function loadPlanShortcut(
   const fromEnv = env[SHORTCUT_ENV_VAR]?.trim()
   if (fromEnv) return fromEnv as KeyId
 
+  const { shortcut } = readPlanSettings(filePath) ?? {}
+  if (shortcut === undefined) return DEFAULT_SHORTCUT
+  if (typeof shortcut !== 'string' || shortcut.trim() === '') {
+    throw new Error(
+      `Invalid "shortcut" in ${filePath}: expected a non-empty string, got ${JSON.stringify(shortcut)}`
+    )
+  }
+  return shortcut.trim() as KeyId
+}
+
+/**
+ * 读取 Plan 标记的显隐配置。
+ *
+ * 与快捷键同源解析：缺省显示；值不是布尔时直接抛错，避免写错的配置被静默当成默认值。
+ */
+export function loadPlanBadge(filePath: string = getPlanSettingsPath()): boolean {
+  const { badge } = readPlanSettings(filePath) ?? {}
+  if (badge === undefined) return DEFAULT_BADGE
+  if (typeof badge !== 'boolean') {
+    throw new Error(
+      `Invalid "badge" in ${filePath}: expected a boolean, got ${JSON.stringify(badge)}`
+    )
+  }
+  return badge
+}
+
+/**
+ * 读取并解析配置文件。
+ *
+ * 只有「文件不存在」和「顶层不是对象」视为未配置；读失败和 JSON 解析失败直接抛错，
+ * 带上文件路径以便定位。
+ */
+function readPlanSettings(filePath: string): Record<string, unknown> | undefined {
   let raw: string
   try {
     raw = readFileSync(filePath, 'utf8')
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return DEFAULT_SHORTCUT
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
     const message = error instanceof Error ? error.message : String(error)
     throw new Error(`Failed to read pi-plan settings at ${filePath}: ${message}`)
   }
@@ -65,16 +101,6 @@ export function loadPlanShortcut(
   }
 
   // 顶层不是对象等价于没有该配置项。
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    return DEFAULT_SHORTCUT
-  }
-
-  const { shortcut } = parsed as Record<string, unknown>
-  if (shortcut === undefined) return DEFAULT_SHORTCUT
-  if (typeof shortcut !== 'string' || shortcut.trim() === '') {
-    throw new Error(
-      `Invalid "shortcut" in ${filePath}: expected a non-empty string, got ${JSON.stringify(shortcut)}`
-    )
-  }
-  return shortcut.trim() as KeyId
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return undefined
+  return parsed as Record<string, unknown>
 }

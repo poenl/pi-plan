@@ -14,25 +14,29 @@ pi 扩展：Plan 模式。进入后只允许读取与检查，`edit`/`write` 在
 | `/plan exit [提示词]`  | 退出 Plan 模式；带文字时同时作为提示词发送 |
 | `/plan status`         | 查看当前状态                               |
 
+进入后编辑器上方会显示一行标记（`▌ plan 只读规划，edit/write 已拦截`），退出时清除；默认显示，
+`"badge": false` 可隐藏。
+
 进入后每次请求都会临时追加一段提醒（`# Plan Mode - System Reminder`），退出后追加
 `# Exited Plan Mode`。提醒只作用于当次请求，不写会话记录、不改 system prompt。
 
-## 快捷键配置
+## 配置
 
-默认 `Tab`。覆盖方式（前者优先）：
+配置写在 `<agent-dir>/pi-plan.json`（`agent-dir` 默认 `~/.pi/agent`，可用 `PI_CODING_AGENT_DIR`
+覆盖）。两项都在扩展加载期解析，改后需 `/reload`。文件或字段缺失时回落默认值；读文件、JSON
+解析失败或值类型不对会直接报错并带上文件路径。
 
-```bash
-PI_PLAN_SHORTCUT=alt+p pi
-```
+| 字段       | 默认值 | 含义                     |
+| ---------- | ------ | ------------------------ |
+| `shortcut` | `tab`  | 切换 Plan 模式的键位     |
+| `badge`    | `true` | 是否显示编辑器上方的标记 |
 
 ```json
-// <agent-dir>/pi-plan.json，agent-dir 默认 ~/.pi/agent，可用 PI_CODING_AGENT_DIR 覆盖
-{ "shortcut": "alt+p" }
+{ "shortcut": "alt+p", "badge": false }
 ```
 
-键位在扩展加载期解析，改配置后需 `/reload` 生效。`shortcut` 缺失或文件不存在时回落 `Tab`；
-读文件、JSON 解析失败或 `shortcut` 不是非空字符串会直接报错并带上文件路径。键位字符串不做语法
-校验，写错的键位不会报错，只是永远不触发。
+键位也可用 `PI_PLAN_SHORTCUT=alt+p pi` 指定，优先级高于配置文件。键位字符串不做语法校验，
+写错的键位不会报错，只是永远不触发。
 
 ## 安装
 
@@ -52,17 +56,17 @@ pi -e git:github.com/poenl/pi-plan
 
 | 时机            | 动作                                          |
 | --------------- | --------------------------------------------- |
-| `Tab` / `/plan` | 切换运行时状态，通过事件广播给订阅方          |
+| `Tab` / `/plan` | 切换运行时状态，广播事件并同步标记            |
 | 每次 LLM 调用前 | `context` 事件在消息末尾临时追加当前模式提醒  |
 | 工具调用        | `tool_call` 拦截 `edit`/`write`，返回拒绝原因 |
-| 会话开始        | 状态重置为关闭，并广播一次                    |
+| 会话开始        | 状态重置为关闭，广播一次并清除标记            |
 
 设计取舍：
 
 - **不改 active tools**：`edit`/`write` 的工具描述始终留在上下文里，只在执行层拦截。
   切换模式不会重建 system prompt，缓存前缀保持稳定。
-- **只广播事件、不设 UI**：本扩展不调用 `ctx.ui.setStatus`；footer 与编辑器徽章由订阅方
-  （如 pi-kit 的 `editor-bg`）订阅 `pi-plan:mode` 后自行设置。
+- **只写一处 UI、不碰 footer**：本扩展唯一的 UI 是编辑器上方的一行标记，仅在激活时显示，
+  可用 `badge` 关闭；不调用 `ctx.ui.setStatus`，footer 状态仍由订阅 `pi-plan:mode` 的一方设置。
 - **状态不持久化**：reload 或新会话后从关闭状态开始。
 
 ## 已知边界

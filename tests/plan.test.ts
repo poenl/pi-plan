@@ -52,6 +52,8 @@ function createRuntime(initialTools: readonly string[] = ALL_TOOLS) {
   const planEvents: boolean[] = []
   const appendedEntries: Array<{ customType: string; data: unknown }> = []
   const notifications: Array<{ message: string; level: string }> = []
+  /** 记录每次 setWidget 调用，用 undefined 标记清除。 */
+  const widgets: Array<{ key: string; lines: string[] | undefined; placement?: string }> = []
   const sentUserMessages: string[] = []
   /** 记录每次发消息时指定的排队位置，验证运行中发消息不再被 Pi 拒绝。 */
   const sentUserMessageOptions: Array<{ deliverAs?: string } | undefined> = []
@@ -103,8 +105,16 @@ function createRuntime(initialTools: readonly string[] = ALL_TOOLS) {
 
   const ctx = {
     ui: {
+      // 主题替身直接返回原文本，断言不依赖 ANSI 序列。
+      theme: {
+        fg: (_color: string, text: string) => text,
+        style: (text: string) => text
+      },
       notify(message: string, level: string) {
         notifications.push({ message, level })
+      },
+      setWidget(key: string, lines: string[] | undefined, options?: { placement?: string }) {
+        widgets.push({ key, lines, placement: options?.placement })
       }
     }
   } as unknown as ExtensionContext
@@ -136,6 +146,7 @@ function createRuntime(initialTools: readonly string[] = ALL_TOOLS) {
     shortcut,
     planEvents,
     notifications,
+    widgets,
     sentUserMessages,
     sentUserMessageOptions,
     appendedEntries,
@@ -203,6 +214,56 @@ describe('快捷键配置', () => {
     writeSettings(JSON.stringify({ shortcut: '  ' }))
 
     expect(() => createRuntime()).toThrow(/Invalid "shortcut"/)
+  })
+})
+
+describe('标记配置', () => {
+  /** 写入 pi-plan.json，内容原样保存以便覆盖非法类型。 */
+  function writeSettings(content: string): void {
+    writeFileSync(join(agentDir, 'pi-plan.json'), content, 'utf8')
+  }
+
+  test('无配置时进入显示标记，退出清除', async () => {
+    const runtime = createRuntime()
+    await runtime.command('')
+
+    expect(runtime.widgets).toEqual([
+      { key: 'plan-mode', lines: ['▌ plan 只读规划，edit/write 已拦截'], placement: 'aboveEditor' }
+    ])
+
+    await runtime.command('exit')
+    expect(runtime.widgets.at(-1)).toEqual({
+      key: 'plan-mode',
+      lines: undefined,
+      placement: 'aboveEditor'
+    })
+  })
+
+  test('badge 为 false 时不显示标记', async () => {
+    writeSettings(JSON.stringify({ badge: false }))
+
+    const runtime = createRuntime()
+    await runtime.command('')
+    await runtime.shortcut()
+
+    // 状态仍在切换，只是每次同步都传 undefined 清除标记。
+    expect(runtime.planEvents).toEqual([true, false])
+    expect(runtime.widgets.every((widget) => widget.lines === undefined)).toBe(true)
+  })
+
+  test('badge 不是布尔时加载报错', () => {
+    writeSettings(JSON.stringify({ badge: 'no' }))
+
+    expect(() => createRuntime()).toThrow(/Invalid "badge"/)
+  })
+
+  test('会话开始清除标记', async () => {
+    const runtime = createRuntime()
+    await runtime.command('')
+    runtime.widgets.length = 0
+
+    await runtime.invoke('session_start', {}, runtime.ctx)
+    expect(runtime.widgets).toEqual([{ key: 'plan-mode', lines: undefined, placement: undefined }])
   })
 })
 

@@ -15,27 +15,32 @@ A pi extension: Plan mode. While active, only reading and inspection are allowed
 | `/plan exit [prompt]`  | Exit Plan mode; with text, also send it as a prompt  |
 | `/plan status`         | Show current state                                   |
 
+While active, a marker row sits above the editor (`▌ plan 只读规划，edit/write 已拦截`) and
+is cleared on exit. It is shown by default; `"badge": false` hides it.
+
 While active, each request gets a temporary reminder (`# Plan Mode - System Reminder`)
 appended; after exiting it gets `# Exited Plan Mode`. The reminder applies to that one
 request only: it is never written to the session and never touches the system prompt.
 
-## Shortcut configuration
+## Configuration
 
-Default is `Tab`. Override it with, in priority order:
+Settings live in `<agent-dir>/pi-plan.json` (`agent-dir` defaults to `~/.pi/agent` and honors
+`PI_CODING_AGENT_DIR`). Both fields are resolved at load time, so run `/reload` after changing
+them. A missing file or a missing field falls back to its default; a read error, invalid JSON,
+or a value of the wrong type throws with the file path.
 
-```bash
-PI_PLAN_SHORTCUT=alt+p pi
-```
+| Field      | Default | Meaning                              |
+| ---------- | ------- | ------------------------------------ |
+| `shortcut` | `"tab"` | Key that toggles Plan mode           |
+| `badge`    | `true`  | Show the marker row above the editor |
 
 ```json
-// <agent-dir>/pi-plan.json, agent-dir defaults to ~/.pi/agent and honors PI_CODING_AGENT_DIR
-{ "shortcut": "alt+p" }
+{ "shortcut": "alt+p", "badge": false }
 ```
 
-The shortcut is resolved at extension load time, so run `/reload` after changing it. A missing
-file or a missing `shortcut` field falls back to `Tab`; a read error, invalid JSON, or a
-`shortcut` that is not a non-empty string throws with the file path. The key string is not
-syntax-checked: a malformed key never fires, it does not raise an error.
+The shortcut can also be set with `PI_PLAN_SHORTCUT=alt+p pi`, which takes priority over the
+file. The key string is not syntax-checked: a malformed key never fires, it does not raise an
+error.
 
 ## Install
 
@@ -55,18 +60,19 @@ pi -e git:github.com/poenl/pi-plan
 
 | When                 | Action                                                            |
 | -------------------- | ----------------------------------------------------------------- |
-| `Tab` / `/plan`      | Toggle runtime state, broadcast it to subscribers                 |
+| `Tab` / `/plan`      | Toggle runtime state, broadcast it to subscribers, sync the badge |
 | Before each LLM call | `context` event appends the current mode reminder to the messages |
 | Tool call            | `tool_call` blocks `edit`/`write` and returns the reason          |
-| Session start        | Reset state to off and broadcast once                             |
+| Session start        | Reset state to off, broadcast once, clear the badge               |
 
 Design choices:
 
 - **Active tools stay untouched**: `edit`/`write` descriptions remain in context and are
   blocked only at execution time, so toggling never rebuilds the system prompt and the
   cache prefix stays stable.
-- **Events only, no UI**: this extension never calls `ctx.ui.setStatus`; footer and editor
-  badges are set by subscribers (e.g. pi-kit's `editor-bg`) listening on `pi-plan:mode`.
+- **One badge, no footer**: the only UI this extension writes is a widget row above the
+  editor, shown while active and removable via `badge`. It never calls `ctx.ui.setStatus`;
+  footer statuses are still left to subscribers listening on `pi-plan:mode`.
 - **State is not persisted**: it starts off after a reload or in a new session.
 
 ## Known limits

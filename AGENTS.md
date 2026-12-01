@@ -22,7 +22,8 @@ pi 扩展：Plan 模式。进入后只允许读取与检查，`edit`/`write` 在
 - `edit`/`write` 保留在 active tools 与上下文中，只在 `tool_call` 层硬拦截：切换模式不重建
   system prompt，缓存前缀稳定；**不要**改成 `setActiveTools`
 - 提醒走 `context` 事件追加到消息末尾，不写会话、不改 system prompt，与 provider 协议无关
-- 只通过 `pi.events` 广播 `pi-plan:mode`（`{ enabled: boolean }`），不调用 `ctx.ui.setStatus`；
-  footer / 编辑器徽章由订阅方（pi-kit 的 `editor-bg`）设置
+- 只通过 `pi.events` 广播 `pi-plan:mode`（`{ enabled: boolean }`）；唯一的 UI 是激活时在编辑器上方
+  的一行标记（`setWidget`，key `plan-mode`），显隐由 `pi-plan.json` 的 `badge` 在加载期决定；
+  不调用 `ctx.ui.setStatus`，footer 由订阅方（pi-kit 的 `editor-bg`）设置
 - bash 未限制，靠提醒自律，不是沙箱
 - 全局 Tab 会吞编辑器 Tab 补全（已知取舍）
